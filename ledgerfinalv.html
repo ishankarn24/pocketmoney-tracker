@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="/icon-32.png" sizes="32x32">
+<link rel="icon" type="image/png" href="/icon-16.png" sizes="16x16">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pocket Ledger</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=VT323&display=swap');
+
+/* ===================== CRT TERMINAL THEME ===================== */
+html, body { margin: 0; padding: 0; background: #040804; }
+
+/* faint currency "code rain" backdrop (behind all content) */
+#lg-rain-bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; opacity: 0.15; pointer-events: none; }
+
+/* scale whole page to 175% */
+html { zoom: 1.75; }
+
+/* ===== custom pixel cursors (arrow + hand) - this site only ===== */
+html {
+  cursor: url('/cursors/arrow-cursor.png') 1 0, auto;
+}
+
+a, button, .lg-btn, [role="button"], input[type="submit"], input[type="button"], .cursor-pointer {
+  cursor: url('/cursors/hand-cursor.png') 8 0, pointer;
+}
+
+input[type="text"], input[type="number"], input[type="date"], input[type="email"], input[type="search"], textarea, [contenteditable="true"] {
+  cursor: text;
+}
+
+/* touch / no-hover devices: fall back to system cursors */
+@media (hover: none), (pointer: coarse) {
+  html, a, button, .lg-btn, [role="button"], input[type="submit"], input[type="button"], .cursor-pointer,
+  input[type="text"], input[type="number"], input[type="date"], input[type="email"], input[type="search"], textarea, [contenteditable="true"] {
+    cursor: auto;
+  }
+  input[type="text"], input[type="number"], input[type="date"], input[type="email"], input[type="search"], textarea, [contenteditable="true"] {
+    cursor: text;
+  }
+}
+
+/* scanline + vignette overlay */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  background:
+  repeating-linear-gradient(
+    to bottom,
+    rgba(141,251,160,0.05) 0px,
+    rgba(141,251,160,0.05) 1px,
+    rgba(0,0,0,0) 2px,
+    rgba(0,0,0,0) 4px
+  ),
+  radial-gradient(ellipse at center, rgba(0,0,0,0) 50%, rgba(0,0,0,0.6) 100%);
+  animation: lg-scan 9s linear infinite;
+}
+@keyframes lg-scan { from { background-position: 0 0, 0 0; } to { background-position: 0 120px, 0 0; } }
+
+#ledger-root {
+  --bg: #040804;
+  --panel: #0a120a;
+  --ink: #8dfba0;
+  --ink-dim: #4f9e63;
+  --line: #1c3a22;
+  --accent: #33ff66;
+  --accent-dim: #1f9e3f;
+  --red: #ff5f56;
+  --amber: #ffb000;
+  --gold: #ffb000;
+  font-family: 'IBM Plex Mono', monospace;
+  color: var(--ink);
+  background: var(--bg);
+  padding: 28px 20px 60px;
+  min-height: 100%;
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+  text-shadow: 0 0 4px rgba(51,255,102,0.22);
+  position: relative;
+}
+#ledger-root * { box-sizing: border-box; }
+#ledger-root .mono { font-family: 'IBM Plex Mono', monospace; }
+#ledger-root .display { font-family: 'IBM Plex Mono', monospace; }
+
+::selection { background: var(--accent); color: #040804; }
+
+.lg-wrap { max-width: 760px; margin: 0 auto; }
+
+.lg-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+  margin-bottom: 24px;
+}
+.lg-header h1 {
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 700;
+  font-size: 26px;
+  margin: 0;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+  text-shadow: 0 0 8px rgba(51,255,102,0.5);
+}
+.lg-header h1::after {
+  content: '\2588';
+  margin-left: 4px;
+  color: var(--accent);
+  animation: lg-blink 1.1s steps(1) infinite;
+}
+@keyframes lg-blink { 50% { opacity: 0; } }
+.lg-header .sub { color: var(--ink-dim); font-size: 13px; margin-top: 6px; }
+.lg-daybadge {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 13px;
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  padding: 6px 12px;
+  border-radius: 3px;
+  white-space: nowrap;
+  text-shadow: 0 0 6px rgba(51,255,102,0.5);
+}
+
+.lg-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--accent);
+  border-radius: 4px;
+  padding: 20px;
+  margin-bottom: 18px;
+  box-shadow: inset 0 0 14px rgba(51,255,102,0.025);
+}
+
+/* Setup */
+.lg-setup h2 { font-family: 'IBM Plex Mono', monospace; font-size: 19px; margin: 0 0 6px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
+.lg-setup p { color: var(--ink-dim); font-size: 14px; margin: 0 0 16px; line-height: 1.5; }
+.lg-session-status { font-size: 11px; color: var(--accent-dim); margin: 10px 0 14px; letter-spacing: 0.04em; font-family: 'IBM Plex Mono', monospace; }
+.lg-blink { color: var(--accent); animation: lgblink 1s steps(1) infinite; }
+@keyframes lgblink { 50% { opacity: 0; } }
+.lg-setup-preview { font-size: 12px; color: var(--ink-dim); font-family: 'IBM Plex Mono', monospace; margin-top: 10px; }
+.lg-setup-foot { text-align: center; color: var(--ink-dim); font-size: 11px; margin-top: 22px; font-family: 'IBM Plex Mono', monospace; letter-spacing: 0.03em; }
+.lg-field input::placeholder { color: var(--ink-dim); opacity: 1; }
+/* hide native number spinners (Webkit + Firefox) */
+.lg-field input[type="number"]::-webkit-outer-spin-button,
+.lg-field input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.lg-field input[type="number"] { -moz-appearance: textfield; }
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"] { -moz-appearance: textfield; }
+/* custom theme-matched spinner */
+.lg-numspin { position: absolute; right: 6px; transform: translateY(-50%); display: flex; flex-direction: column; gap: 2px; z-index: 2; }
+.lg-numspin-btn { width: 16px; height: 13px; padding: 0; display: flex; align-items: center; justify-content: center; background: transparent; border: 1px solid var(--line); color: var(--ink-dim); font-family: 'IBM Plex Mono', monospace; font-size: 9px; border-radius: 3px; }
+.lg-numspin-btn:hover { color: var(--accent); border-color: var(--accent); box-shadow: 0 0 6px rgba(51,255,102,0.4); }
+.lg-numspin-btn:active { background: rgba(51,255,102,0.12); }
+.lg-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.lg-field { flex: 1; min-width: 160px; }
+/* income "got extra money" form: 3 genuinely separate columns that never
+   overflow or overlap even under the global zoom (min-width:0 lets the
+   columns shrink instead of pushing each other / wrapping). */
+.lg-income-row { display: grid; grid-template-columns: minmax(0, 160px) minmax(0, 200px) minmax(0, 1fr); gap: 12px; align-items: start; }
+.lg-income-row .lg-field { flex: initial; min-width: 0; }
+.lg-income-row .lg-field input { width: 100%; }
+.lg-field label { display: block; font-size: 11px; color: var(--ink-dim); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.08em; }
+.lg-field input, .lg-field textarea {
+  width: 100%; padding: 10px 12px; background: #050a05; border: 1px solid var(--line); border-radius: 4px;
+  color: var(--ink); font-family: 'IBM Plex Mono', monospace; font-size: 14px; caret-color: var(--accent);
+}
+.lg-field input:focus, .lg-field textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 8px rgba(51,255,102,0.35); }
+.lg-field textarea { resize: vertical; min-height: 38px; }
+.lg-btn {
+  background: transparent; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px;
+  padding: 11px 20px; font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 14px;
+  text-transform: uppercase; letter-spacing: 0.05em;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.lg-btn:hover { background: var(--accent); color: #040804; box-shadow: 0 0 14px rgba(51,255,102,0.6); text-shadow: none; }
+.lg-btn.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.lg-btn.secondary:hover { border-color: var(--accent); color: var(--accent); background: transparent; box-shadow: 0 0 10px rgba(51,255,102,0.35); }
+.lg-btn.danger { background: transparent; color: var(--red); border: 1px solid var(--red); }
+.lg-btn.danger:hover { background: var(--red); color: #040804; box-shadow: 0 0 14px rgba(255,95,86,0.6); }
+
+/* Today card */
+.lg-today { position: relative; overflow: hidden; }
+.lg-today-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.lg-today-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-dim); margin-bottom: 6px; }
+.lg-today-label::before { content: '$ '; color: var(--accent-dim); }
+.lg-today-amt { font-family: 'VT323', monospace; font-size: 72px; font-weight: 400; line-height: 0.9; color: var(--accent); text-shadow: 0 0 14px rgba(51,255,102,0.6); }
+.lg-today-amt .cur { font-size: 34px; vertical-align: 10px; margin-right: 2px; text-shadow: 0 0 10px rgba(51,255,102,0.5); }
+.lg-stats { display: flex; gap: 22px; margin-top: 16px; flex-wrap: wrap; }
+.lg-stat .k { font-size: 11px; text-transform: uppercase; color: var(--ink-dim); letter-spacing: 0.08em; }
+.lg-stat .v { font-family: 'IBM Plex Mono', monospace; font-size: 16px; font-weight: 600; margin-top: 2px; color: var(--ink); text-shadow: 0 0 5px rgba(51,255,102,0.3); }
+.lg-stat .v.pos { color: var(--accent); }
+.lg-stat .v.neg { color: var(--red); }
+
+/* Log form */
+.lg-cat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px,1fr)); gap: 10px; margin-top: 6px; }
+.lg-cat-field label { display: flex; align-items: center; gap: 6px; }
+.lg-cat-icon { font-size: 13px; }
+
+/* Ledger history */
+.lg-entry {
+  border-bottom: 1px dashed var(--line);
+  padding: 12px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.lg-entry:last-child { border-bottom: none; }
+.lg-entry-left { flex: 1; }
+.lg-entry-day { font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--ink-dim); }
+.lg-entry-day::before { content: '> '; color: var(--accent-dim); }
+.lg-entry-cats { font-size: 12.5px; color: var(--ink); margin-top: 3px; }
+.lg-entry-note { font-size: 12px; color: var(--amber); margin-top: 3px; font-style: italic; }
+.lg-entry-right { display: flex; align-items: center; gap: 12px; }
+.lg-entry-amt { font-family: 'IBM Plex Mono', monospace; font-size: 15px; font-weight: 600; color: var(--ink); }
+.lg-stamp {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 4px 8px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.lg-stamp.pos { color: var(--accent); }
+.lg-stamp.neg { color: var(--red); }
+.lg-stamp.income { color: var(--amber); }
+.lg-entry.income-entry { background: rgba(255,176,0,0.06); border-radius: 4px; padding-left: 10px; padding-right: 10px; margin: 0 -10px 0; }
+
+/* category summary */
+.lg-cat-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px,1fr)); gap: 10px; }
+.lg-cat-box { background: #050a05; border: 1px solid var(--line); border-radius: 5px; padding: 10px 12px; }
+.lg-cat-box .name { font-size: 11px; text-transform: uppercase; color: var(--ink-dim); letter-spacing: 0.06em; }
+.lg-cat-box .amt { font-family: 'IBM Plex Mono', monospace; font-size: 16px; font-weight: 600; margin-top: 3px; color: var(--accent); text-shadow: 0 0 5px rgba(51,255,102,0.3); }
+
+.lg-empty { color: var(--ink-dim); font-size: 13.5px; text-align: center; padding: 20px 0; }
+.lg-empty::before { content: '$ '; color: var(--accent); }
+.lg-section-title { font-family: 'IBM Plex Mono', monospace; font-size: 15px; font-weight: 700; margin: 0 0 12px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
+.lg-section-title::before { content: '> '; color: var(--accent); }
+
+.lg-chart { width: 100%; height: auto; }
+.lg-foot { text-align: center; margin-top: 26px; }
+.lg-foot .lg-btn.danger { font-size: 12px; padding: 8px 14px; }
+
+.lg-toast {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  background: var(--panel); color: var(--ink); border: 1px solid var(--accent); border-left: 3px solid var(--accent); padding: 9px 16px; border-radius: 5px;
+  font-size: 13px; font-family: 'IBM Plex Mono', monospace; opacity: 0; pointer-events: none; transition: opacity 0.25s ease, bottom 0.25s ease;
+  z-index: 10000; box-shadow: 0 0 14px rgba(51,255,102,0.25);
+}
+.lg-toast::before { content: '[*] '; color: var(--accent); }
+.lg-toast.show { opacity: 1; bottom: 30px; }
+
+.lg-prompt { font-size: 12px; color: var(--ink-dim); letter-spacing: 0.04em; margin-bottom: 4px; }
+.lg-prompt .usr { color: var(--accent); }
+.lg-prompt .path { color: var(--ink-dim); }
+.lg-prompt .cmd { color: var(--ink); }
+
+.lg-progress { margin-top: 18px; }
+.lg-progress-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-dim); margin-bottom: 5px; display: flex; justify-content: space-between; }
+.lg-bar { height: 10px; background: #050a05; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+.lg-bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent-dim), var(--accent)); box-shadow: 0 0 8px rgba(51,255,102,0.5); transition: width 0.4s ease; }
+.lg-bar-fill.warn { background: linear-gradient(90deg, #9e7f1f, var(--amber)); box-shadow: 0 0 8px rgba(255,176,0,0.5); }
+.lg-bar-fill.danger { background: linear-gradient(90deg, #9e2f2f, var(--red)); box-shadow: 0 0 8px rgba(255,95,86,0.5); }
+
+.lg-verdict { margin-top: 16px; font-size: 13px; color: var(--ink); border-left: 2px solid var(--accent); padding-left: 10px; }
+.lg-verdict .hl { color: var(--accent); }
+
+.lg-mini { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 14px; }
+.lg-mini-box { background: #050a05; border: 1px solid var(--line); border-radius: 5px; padding: 9px 11px; }
+.lg-mini-box .name { font-size: 10.5px; text-transform: uppercase; color: var(--ink-dim); letter-spacing: 0.05em; }
+.lg-mini-box .amt { font-family: 'IBM Plex Mono', monospace; font-size: 15px; font-weight: 600; margin-top: 3px; color: var(--ink); }
+
+.lg-spark { font-family: 'IBM Plex Mono', monospace; font-size: 20px; line-height: 1.05; letter-spacing: 2px; color: var(--accent); text-shadow: 0 0 6px rgba(51,255,102,0.4); white-space: pre; overflow-x: auto; }
+.lg-spark-empty { color: var(--ink-dim); font-size: 13px; }
+
+.lg-statusbar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); padding: 10px 14px; font-size: 12px; color: var(--ink-dim); margin-top: 26px; }
+.lg-statusbar .seg { white-space: nowrap; }
+.lg-statusbar .seg b { color: var(--accent); font-weight: 600; }
+.lg-statusbar .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); margin-right: 5px; }
+
+.lg-cmdhint { font-size: 12px; color: var(--ink-dim); margin: 12px 0 0; }
+
+/* income form: stack the 3 columns vertically on smaller screens so they
+   never crowd/overlap (covers tablets + landscape phones, not just phones) */
+@media (max-width: 600px) {
+  .lg-income-row { grid-template-columns: 1fr; gap: 12px; }
+  .lg-income-row .lg-field { max-width: none; }
+}
+
+@media (max-width: 480px) {
+  /* reset the global 1.75x zoom on phones so content actually fits the viewport
+     (desktop keeps zoom: 1.75 — this is mobile-only) */
+  html { zoom: 1; }
+
+  #ledger-root { padding: 18px 16px 48px; }
+
+  /* 3. terminal-prompt header: keep it, but make it lighter so it stops eating space */
+  .lg-prompt { font-size: 11px; line-height: 1.25; margin-bottom: 2px; }
+  .lg-header { flex-direction: column; align-items: flex-start; gap: 6px; padding-bottom: 10px; margin-bottom: 16px; }
+  .lg-header h1 { font-size: 22px; }
+  .lg-header .sub { font-size: 12px; margin-top: 4px; }
+
+  /* 6. consistent section rhythm across major blocks */
+  .lg-card { padding: 16px; margin-bottom: 16px; }
+
+  /* 1. today's budget: always fits its card regardless of amount size */
+  .lg-today { overflow: hidden; }
+  .lg-today-amt { font-size: clamp(32px, 11vw, 52px); line-height: 0.95; white-space: nowrap; }
+  .lg-today-amt .cur { font-size: 0.6em; vertical-align: 0.12em; margin-right: 1px; }
+  .lg-stats { gap: 12px 18px; margin-top: 12px; }
+
+  /* 2. lift the quick-log card into the first fold by trimming dashboard chrome */
+  .lg-today .lg-mini { display: none; }
+  .lg-progress { margin-top: 12px; }
+  .lg-verdict { margin-top: 12px; }
+
+  /* 4. one-time setup: trim the intro so the form appears sooner */
+  .lg-setup h2 { font-size: 17px; }
+  .lg-setup p { font-size: 13px; line-height: 1.35; margin-bottom: 12px; }
+
+  /* 5. category rows: a bit more air, still compact; allow fields to shrink */
+  .lg-field { min-width: 0; }
+  .lg-cat-grid { gap: 14px; }
+  .lg-field label { margin-bottom: 6px; }
+}
+
+</style>
+</head>
+<body>
+
+<canvas id="lg-rain-bg"></canvas>
+
+<div id="ledger-root">
+  <div class="lg-wrap" id="lg-app">
+    <div class="lg-empty">Loading your ledger…</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var canvas = document.getElementById('lg-rain-bg');
+  if (!canvas) return;
+  var ctx = canvas.getContext('2d');
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // mixed finance charset: ₹ and 0/1 common, . and , occasional
+  var CHARS = [];
+  for (var i = 0; i < 6; i++) CHARS.push('₹');
+  for (var j = 0; j < 10; j++) { CHARS.push('0'); CHARS.push('1'); }
+  for (var k = 0; k < 2; k++) { CHARS.push('.'); CHARS.push(','); }
+  function rndChar() { return CHARS[(Math.random() * CHARS.length) | 0]; }
+  var fontSize = 16, cols = 0, drops = [], speeds = [], W = 0, H = 0;
+  function setup() {
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W; canvas.height = H;
+    cols = Math.max(1, Math.floor(W / fontSize));
+    drops = []; speeds = [];
+    for (var c = 0; c < cols; c++) {
+      drops[c] = Math.random() * (-H / fontSize);
+      speeds[c] = 0.35 + Math.random() * 0.5;
+    }
+    ctx.fillStyle = '#040804';
+    ctx.fillRect(0, 0, W, H);
+  }
+  function draw() {
+    ctx.fillStyle = 'rgba(4,8,4,0.07)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#4f9e63';
+    ctx.font = fontSize + "px 'IBM Plex Mono', monospace";
+    ctx.textBaseline = 'top';
+    for (var c = 0; c < cols; c++) {
+      var x = c * fontSize;
+      var y = drops[c] * fontSize;
+      ctx.fillText(rndChar(), x, y);
+      drops[c] += speeds[c];
+      if (y > H && Math.random() > 0.975) drops[c] = Math.random() * -20;
+    }
+  }
+  function drawStatic() {
+    ctx.fillStyle = '#040804';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#4f9e63';
+    ctx.font = fontSize + "px 'IBM Plex Mono', monospace";
+    ctx.textBaseline = 'top';
+    var rows = Math.ceil(H / fontSize);
+    for (var c = 0; c < cols; c++) {
+      for (var r = 0; r < rows; r++) {
+        if (Math.random() > 0.5) ctx.fillText(rndChar(), c * fontSize, r * fontSize);
+      }
+    }
+  }
+  var last = 0, raf = null, running = true;
+  function loop(ts) {
+    if (!running) return;
+    if (ts - last >= 80) { draw(); last = ts; }
+    raf = requestAnimationFrame(loop);
+  }
+  function start() {
+    if (reduce) { setup(); drawStatic(); return; }
+    setup(); last = 0; running = true;
+    raf = requestAnimationFrame(loop);
+  }
+  var rt = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(rt);
+    rt = setTimeout(function () { setup(); if (reduce) drawStatic(); }, 150);
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { running = false; if (raf) cancelAnimationFrame(raf); }
+    else if (!reduce) { running = true; raf = requestAnimationFrame(loop); }
+  });
+  start();
+})();
+</script>
+
+<script>
+(function() {
+  const STORAGE_KEY = 'pocket-ledger-data';
+  const CATS = [
+    { id: 'food', label: 'Food', icon: '🍛' },
+    { id: 'commute', label: 'Commute', icon: '🛵' },
+    { id: 'laundry', label: 'Laundry', icon: '🧺' },
+    { id: 'stationary', label: 'Stationary', icon: '✏️' },
+    { id: 'other', label: 'Other', icon: '📝' }
+  ];
+  const DEFAULT_DAYS = 30;
+  const app = document.getElementById('lg-app');
+  let state = { config: null, entries: [], income: [] };
+
+  function fmt(n) {
+    if (n === null || n === undefined || isNaN(n)) n = 0;
+    return '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+  }
+
+  function todayStr() {
+    const d = new Date();
+    const tz = d.getTimezoneOffset() * 60000;
+    return new Date(d - tz).toISOString().slice(0, 10);
+  }
+
+  // Short date for <input type="date"> value: YYYY-MM-DD (native value format).
+  // Displayed text inside the control is rendered by the browser from this value,
+  // so keeping the value compact avoids the long "20 Aug 2026" clipping on narrow columns.
+  function todayShort() {
+    return todayStr();
+  }
+
+  function lastEntryDate() {
+    if (state.entries.length === 0) return todayStr();
+    const last = state.entries[state.entries.length - 1];
+    if (!last.date) return todayStr();
+    const d = new Date(last.date + 'T00:00:00');
+    d.setDate(d.getDate() + 1);
+    const tz = d.getTimezoneOffset() * 60000;
+    return new Date(d - tz).toISOString().slice(0, 10);
+  }
+
+  // Default date for the log form: if today is already logged, keep it on
+  // today so an extra spend the same day merges into the same day entry.
+  function defaultLogDate() {
+    const last = state.entries[state.entries.length - 1];
+    if (last && last.date === todayStr()) return todayStr();
+    return lastEntryDate();
+  }
+
+  function fmtDate(dstr) {
+    if (!dstr) return '';
+    const d = new Date(dstr + 'T00:00:00');
+    if (isNaN(d)) return dstr;
+    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  async function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        state = JSON.parse(raw);
+        if (!state.entries) state.entries = [];
+        if (!state.income) state.income = [];
+      }
+    } catch (e) {
+      // no saved data yet, or storage unavailable — fresh start
+    }
+    render();
+  }
+
+  async function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      toast('Storage error — your change may not persist');
+    }
+  }
+
+  function toast(msg) {
+    let t = document.querySelector('.lg-toast');
+    if (!t) {
+      t = document.createElement('div');
+      t.className = 'lg-toast';
+      document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  function computeTotals() {
+    const baseMoney = state.config ? state.config.totalMoney : 0;
+    const incomeTotal = (state.income || []).reduce((s, i) => s + i.amount, 0);
+    const totalMoney = baseMoney + incomeTotal;
+    const totalDays = state.config ? state.config.totalDays : DEFAULT_DAYS;
+    const daysLogged = state.entries.length;
+    const totalSpent = state.entries.reduce((s, e) => s + e.total, 0);
+    const budgetedSoFar = state.entries.reduce((s, e) => s + e.budgetForDay, 0);
+    const remainingMoney = totalMoney - totalSpent;
+    const remainingDays = Math.max(totalDays - daysLogged, 0);
+    const todaysBudget = remainingDays > 0 ? remainingMoney / remainingDays : 0;
+    const netVariance = budgetedSoFar - totalSpent;
+    const catTotals = {};
+    CATS.forEach(c => catTotals[c.id] = 0);
+    state.entries.forEach(e => CATS.forEach(c => catTotals[c.id] += (e[c.id] || 0)));
+    return { totalMoney, baseMoney, incomeTotal, totalDays, daysLogged, totalSpent, remainingMoney, remainingDays, todaysBudget, netVariance, catTotals };
+  }
+
+  function render() {
+    if (!state.config) {
+      renderSetup();
+    } else {
+      renderDashboard();
+    }
+  }
+
+  function enhanceNumberSpinners() {
+    var nums = document.querySelectorAll('input[type="number"]');
+    for (var i = 0; i < nums.length; i++) {
+      let input = nums[i];
+      if (input.dataset.lgSpin === '1') continue;
+      input.dataset.lgSpin = '1';
+      var parent = input.parentElement;
+      if (parent && getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
+      var pad = parseInt(getComputedStyle(input).paddingRight, 10) || 0;
+      if (pad < 26) input.style.paddingRight = '28px';
+      var wrap = document.createElement('div');
+      wrap.className = 'lg-numspin';
+      wrap.style.top = (input.offsetTop + input.offsetHeight / 2) + 'px';
+      var up = document.createElement('button');
+      up.type = 'button'; up.className = 'lg-numspin-btn lg-numspin-up'; up.setAttribute('aria-label', 'Increase'); up.textContent = '▲';
+      var down = document.createElement('button');
+      down.type = 'button'; down.className = 'lg-numspin-btn lg-numspin-down'; down.setAttribute('aria-label', 'Decrease'); down.textContent = '▼';
+      wrap.appendChild(up); wrap.appendChild(down);
+      parent.appendChild(wrap);
+      up.addEventListener('click', function () { stepNum(input, 1); input.focus(); });
+      down.addEventListener('click', function () { stepNum(input, -1); input.focus(); });
+    }
+  }
+  function stepNum(input, dir) {
+    var min = input.hasAttribute('min') ? parseFloat(input.min) : null;
+    var max = input.hasAttribute('max') ? parseFloat(input.max) : null;
+    var raw = input.value.trim();
+    var cur = raw === '' ? (min != null ? min : 0) : parseFloat(raw);
+    if (isNaN(cur)) cur = (min != null ? min : 0);
+    var step = input.hasAttribute('step') ? parseFloat(input.step) : 1;
+    if (isNaN(step) || step <= 0) step = 1;
+    var next = cur + dir * step;
+    if (min != null && next < min) next = min;
+    if (max != null && next > max) next = max;
+    input.value = String(next);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function renderSetup() {
+    app.innerHTML = `
+      <div class="lg-header">
+        <div>
+          <h1 class="display">Pocket Ledger</h1>
+          <div class="sub">Split your pocket money across your days, and let it re-balance as you go.<span class="lg-blink">▍</span></div>
+        </div>
+      </div>
+      <div class="lg-session-status">> initializing session...</div>
+      <div class="lg-card lg-setup">
+        <h2>Start the ledger</h2>
+        <p>Enter your total pocket money and how many days it should last. It'll split evenly to start, then adjust daily based on what you actually spend.</p>
+        <div class="lg-row">
+          <div class="lg-field">
+            <label>Total pocket money</label>
+            <input type="number" id="setup-total" placeholder="e.g. 9000" min="0" step="1" />
+          </div>
+          <div class="lg-field">
+            <label>Number of days</label>
+            <input type="number" id="setup-days" placeholder="e.g. 30" min="1" step="1" value="30" />
+          </div>
+        </div>
+        <div class="lg-setup-preview" id="setup-preview" style="display:none;"></div>
+        <div style="margin-top:16px;">
+          <button class="lg-btn" id="setup-start">Start the ledger</button>
+        </div>
+      </div>
+      <div class="lg-setup-foot">v1.0 — local-first, no signup, no tracking</div>
+    `;
+    document.getElementById('setup-start').addEventListener('click', () => {
+      const val = parseFloat(document.getElementById('setup-total').value);
+      const days = parseInt(document.getElementById('setup-days').value, 10);
+      if (!val || val <= 0) { toast('Enter a valid amount first'); return; }
+      if (!days || days <= 0) { toast('Enter a valid number of days'); return; }
+      state.config = { totalMoney: val, totalDays: days, startedAt: new Date().toISOString() };
+      state.entries = [];
+      render();
+      toast(`Ledger started for ${days} days — good luck!`);
+      save();
+    });
+    const prevEl = document.getElementById('setup-preview');
+    const tEl = document.getElementById('setup-total');
+    const dEl = document.getElementById('setup-days');
+    function updatePreview() {
+      const tv = tEl.value.trim();
+      const dv = dEl.value.trim();
+      const t = parseFloat(tv);
+      const d = parseInt(dv, 10);
+      if (tv === '' || dv === '' || isNaN(t) || isNaN(d) || t <= 0 || d <= 0) {
+        prevEl.style.display = 'none';
+        prevEl.textContent = '';
+        return;
+      }
+      prevEl.textContent = '≈ ₹' + Math.round(t / d).toLocaleString('en-IN') + '/day';
+      prevEl.style.display = 'block';
+    }
+    tEl.addEventListener('input', updatePreview);
+    dEl.addEventListener('input', updatePreview);
+    updatePreview();
+    enhanceNumberSpinners();
+  }
+
+  function lgBar(pct, mode) {
+    pct = Math.max(0, Math.min(100, pct));
+    let cls = '';
+    if (mode === 'cash') {
+      // low remaining cash is the warning, not high
+      cls = pct < 15 ? 'danger' : (pct < 35 ? 'warn' : '');
+    } else {
+      // days elapsed: near the end is the cue
+      cls = pct > 85 ? 'danger' : (pct > 65 ? 'warn' : '');
+    }
+    return '<div class="lg-bar"><div class="lg-bar-fill ' + cls + '" style="width:' + pct + '%"></div></div>';
+  }
+
+  function sparkline(vals) {
+    if (!vals || !vals.length) return null;
+    const blocks = ['▁','▂','▃','▄','▅','▆','▇','█'];
+    const min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+    const range = (max - min) || 1;
+    const scaled = vals.map(function(v){ return Math.round(((v - min) / range) * (blocks.length - 1)); });
+    return scaled.map(function(i){ return blocks[i]; }).join('');
+  }
+
+  function verdictLine(t, monthDone) {
+    if (monthDone) return 'Ledger complete — <span class="hl">all ' + t.totalDays + ' days logged</span>.';
+    if (t.netVariance >= 0) return 'On track — you are <span class="hl">saving ' + fmt(t.netVariance) + '</span> vs budget. Keep going.';
+    return 'Over pace by <span class="hl">' + fmt(Math.abs(t.netVariance)) + '</span> — tighten tomorrow to recover.';
+  }
+
+  function startClocks(t) {
+    const upEl = document.getElementById('lg-uptime');
+    const clkEl = document.getElementById('lg-clock');
+    if (!upEl && !clkEl) return;
+    const start = (state.config && state.config.startedAt) ? new Date(state.config.startedAt).getTime() : Date.now();
+    const tick = function() {
+      const now = Date.now();
+      if (upEl) {
+        let s = Math.floor((now - start) / 1000);
+        const hh = String(Math.floor(s/3600)).padStart(2,'0');
+        const mm = String(Math.floor((s%3600)/60)).padStart(2,'0');
+        const ss = String(s%60).padStart(2,'0');
+        upEl.textContent = hh + ':' + mm + ':' + ss;
+      }
+      if (clkEl) {
+        const d = new Date();
+        clkEl.innerHTML = 'SYS <b>' + d.toLocaleTimeString('en-GB') + '</b>';
+      }
+    };
+    tick();
+    if (window._lgClock) clearInterval(window._lgClock);
+    window._lgClock = setInterval(tick, 1000);
+  }
+
+  function renderDashboard() {
+    const t = computeTotals();
+    const monthDone = t.daysLogged >= t.totalDays;
+    const dayNum = Math.min(t.daysLogged + 1, t.totalDays);
+    const avgSpend = t.daysLogged > 0 ? t.totalSpent / t.daysLogged : 0;
+    const projSpend = avgSpend * t.totalDays;
+    const daysPct = t.totalDays ? (t.daysLogged / t.totalDays) * 100 : 0;
+    const cashPct = t.totalMoney ? (t.remainingMoney / t.totalMoney) * 100 : 0;
+
+    app.innerHTML = `
+      <div class="lg-header">
+        <div>
+          <div class="lg-prompt"><span class="usr">user@pocket-ledger</span><span class="path">:~$</span> <span class="cmd">ledger --status --live</span></div>
+          <h1 class="display">Pocket Ledger</h1>
+          <div class="sub">${fmt(t.totalMoney)} split across ${t.totalDays} days${t.incomeTotal > 0 ? ` <span style="color:var(--gold);">(incl. ${fmt(t.incomeTotal)} extra)</span>` : ''}</div>
+        </div>
+        <div class="lg-daybadge mono">Day ${Math.min(t.daysLogged, t.totalDays)} of ${t.totalDays}</div>
+      </div>
+
+      <div class="lg-card lg-today">
+        <div class="lg-today-top">
+          <div>
+            <div class="lg-today-label">${monthDone ? 'Month complete' : "Today's budget"}</div>
+            <div class="lg-today-amt display">${monthDone ? fmt(0) : ('<span class="cur">₹</span>' + Math.round(t.todaysBudget).toLocaleString('en-IN'))}</div>
+          </div>
+        </div>
+        <div class="lg-stats">
+          <div class="lg-stat"><div class="k">Days left</div><div class="v">${t.remainingDays}</div></div>
+          <div class="lg-stat"><div class="k">Remaining money</div><div class="v">${fmt(t.remainingMoney)}</div></div>
+          <div class="lg-stat"><div class="k">Spent so far</div><div class="v">${fmt(t.totalSpent)}</div></div>
+          <div class="lg-stat">
+            <div class="k">${t.netVariance >= 0 ? 'Saved so far' : 'Over so far'}</div>
+            <div class="v ${t.netVariance >= 0 ? 'pos' : 'neg'}">${fmt(Math.abs(t.netVariance))}</div>
+          </div>
+        </div>
+
+        <div class="lg-progress">
+          <div class="lg-progress-label"><span>Days elapsed</span><span>${t.daysLogged} / ${t.totalDays}</span></div>
+          ${lgBar(daysPct, 'days')}
+        </div>
+        <div class="lg-progress">
+          <div class="lg-progress-label"><span>Cash remaining</span><span>${cashPct.toFixed(0)}%</span></div>
+          ${lgBar(cashPct, 'cash')}
+        </div>
+
+        <div class="lg-mini">
+          <div class="lg-mini-box"><div class="name">Avg / day</div><div class="amt">${fmt(Math.round(avgSpend))}</div></div>
+          <div class="lg-mini-box"><div class="name">Projected spend</div><div class="amt">${fmt(Math.round(projSpend))}</div></div>
+        </div>
+
+        <div class="lg-verdict">${verdictLine(t, monthDone)}</div>
+      </div>
+
+      ${monthDone ? `
+        <div class="lg-card">
+          <p style="margin:0;color:var(--ink-soft);font-size:14px;">You've logged all ${t.totalDays} days. Start a new ledger whenever you're ready.</p>
+          <div style="margin-top:14px;"><button class="lg-btn" id="new-month">Start new ledger</button></div>
+        </div>
+      ` : `
+        <div class="lg-card">
+          <div class="lg-section-title">Log an entry — Day ${dayNum}</div>
+          <div class="lg-cmdhint">$ ledger add --day ${dayNum}  ...  multiple entries per day merge automatically</div>
+          <div class="lg-row">
+            <div class="lg-field" style="max-width:220px;">
+              <label>Date</label>
+              <input type="date" id="log-date" value="${defaultLogDate()}" />
+            </div>
+          </div>
+          <div class="lg-cat-grid" id="cat-inputs" style="margin-top:14px;">
+            ${CATS.filter(c => c.id !== 'other').map(c => `
+              <div class="lg-field lg-cat-field">
+                <label><span class="lg-cat-icon">${c.icon}</span> ${c.label}</label>
+                <input type="number" min="0" step="1" placeholder="0" data-cat="${c.id}" />
+              </div>
+            `).join('')}
+          </div>
+          <div class="lg-row" style="margin-top:10px;">
+            <div class="lg-field">
+              <label><span class="lg-cat-icon">📝</span> Other — amount</label>
+              <input type="number" min="0" step="1" placeholder="0" id="other-amount" />
+            </div>
+            <div class="lg-field" style="flex:2;">
+              <label>Other — what was it for?</label>
+              <textarea id="other-note" placeholder="Write it here so you don't forget later..."></textarea>
+            </div>
+          </div>
+          <div style="margin-top:16px;">
+            <button class="lg-btn" id="log-day">Log entry</button>
+          </div>
+        </div>
+      `}
+
+      <div class="lg-card">
+        <div class="lg-section-title">Got extra money?</div>
+        <p style="margin:0 0 14px;color:var(--ink-soft);font-size:13.5px;">Add money you received on top of your set amount (e.g. ${fmt(20)}–${fmt(50)}) — it'll be folded into your remaining budget right away.</p>
+        <div class="lg-row lg-income-row">
+          <div class="lg-field" style="max-width:160px;">
+            <label>Amount received</label>
+            <input type="number" min="0" step="1" placeholder="e.g. 50" id="income-amount" />
+          </div>
+          <div class="lg-field" style="max-width:200px;">
+            <label>Date</label>
+            <input type="date" id="income-date" value="${todayShort()}" />
+          </div>
+          <div class="lg-field" style="flex:2;">
+            <label>From / why (optional)</label>
+            <input type="text" id="income-note" placeholder="e.g. from mom" />
+          </div>
+        </div>
+        <div style="margin-top:16px;">
+          <button class="lg-btn secondary" id="add-income">Add money</button>
+        </div>
+      </div>
+
+      <div class="lg-card">
+        <div class="lg-section-title">Category totals this month</div>
+        <div class="lg-cat-summary">
+          ${CATS.map(c => `
+            <div class="lg-cat-box">
+              <div class="name">${c.icon} ${c.label}</div>
+              <div class="amt mono">${fmt(t.catTotals[c.id])}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="lg-card">
+        <div class="lg-section-title">Spend trend</div>
+        ${t.daysLogged > 0 ? `
+          <div class="lg-spark">${sparkline(state.entries.map(e => e.total))}</div>
+          <div class="lg-cmdhint">each block = one logged day . taller means more spent that day</div>
+        ` : `<div class="lg-spark-empty">$ awaiting data -- log your first day to plot the trend.</div>`}
+      </div>
+
+      <div class="lg-card">
+        <div class="lg-section-title">Budget vs. actual</div>
+        ${t.daysLogged > 0 ? `<div id="chart-holder"></div>` : `<div class="lg-empty">No entries yet -- the budget chart appears after your first log.</div>`}
+      </div>
+
+      <div class="lg-card">
+        <div class="lg-section-title">Ledger history</div>
+        <div id="history-list">
+          ${historyRows()}
+        </div>
+      </div>
+
+      <div id="foot-area">
+        <div class="lg-statusbar">
+          <span class="seg"><span class="dot"></span>STATUS: <b>ONLINE</b></span>
+          <span class="seg">ENTRIES: <b>${t.daysLogged}</b></span>
+          <span class="seg">CASH LEFT: <b>${fmt(t.remainingMoney)}</b></span>
+          <span class="seg">UPTIME: <b id="lg-uptime">--:--:--</b></span>
+          <span class="seg" id="lg-clock">SYS <b>--:--:--</b></span>
+        </div>
+        <div class="lg-foot" style="margin-top:16px;">
+          <button class="lg-btn danger" id="reset-month">Reset ledger</button>
+        </div>
+      </div>
+    `;
+
+    if (!monthDone) {
+      document.getElementById('log-day').addEventListener('click', () => logDay(t.todaysBudget, dayNum));
+    }
+    document.getElementById('add-income').addEventListener('click', addIncome);
+    if (monthDone) {
+      document.getElementById('new-month').addEventListener('click', () => {
+        askConfirm('Start a new ledger? This clears your current one.', () => {
+          state = { config: null, entries: [], income: [] };
+          render();
+          save();
+        });
+      });
+    }
+    document.getElementById('reset-month').addEventListener('click', () => {
+      askConfirm('Reset the whole ledger? This cannot be undone.', () => {
+        state = { config: null, entries: [], income: [] };
+        render();
+        toast('Ledger reset');
+        save();
+      });
+    });
+
+    if (t.daysLogged > 0) drawChart(t);
+    startClocks(t);
+    enhanceNumberSpinners();
+  }
+
+  function historyRows() {
+    const spend = state.entries.map(e => ({ ...e, _type: 'spend' }));
+    const income = (state.income || []).map(i => ({ ...i, _type: 'income' }));
+    const all = spend.concat(income);
+    if (all.length === 0) return '<div class="lg-empty">Nothing logged yet. Log your first entry above to begin.</div>';
+    all.sort((a, b) => {
+      if (a.date !== b.date) return (a.date || '').localeCompare(b.date || '');
+      return (a.loggedAt || '').localeCompare(b.loggedAt || '');
+    });
+    return all.slice().reverse().map(e => e._type === 'income' ? renderIncomeEntry(e) : renderEntry(e)).join('');
+  }
+
+  function renderEntry(e) {
+    const diff = e.budgetForDay - e.total;
+    const catStr = CATS.filter(c => c.id !== 'other').map(c => `${c.icon} ${fmt(e[c.id] || 0)}`).join('  ·  ');
+    const otherStr = e.other ? `  ·  📝 ${fmt(e.other)}` : '';
+    return `
+      <div class="lg-entry">
+        <div class="lg-entry-left">
+          <div class="lg-entry-day mono">${fmtDate(e.date)} · budget ${fmt(e.budgetForDay)}</div>
+          <div class="lg-entry-cats">${catStr}${otherStr}</div>
+          ${e.otherNote ? `<div class="lg-entry-note">"${escapeHtml(e.otherNote)}"</div>` : ''}
+        </div>
+        <div class="lg-entry-right">
+          <div class="lg-stamp ${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? 'SAVED ' + fmt(diff) : 'OVER ' + fmt(Math.abs(diff))}</div>
+          <div class="lg-entry-amt mono">${fmt(e.total)}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderIncomeEntry(i) {
+    return `
+      <div class="lg-entry income-entry">
+        <div class="lg-entry-left">
+          <div class="lg-entry-day mono">${fmtDate(i.date)} · extra money</div>
+          ${i.note ? `<div class="lg-entry-note">"${escapeHtml(i.note)}"</div>` : ''}
+        </div>
+        <div class="lg-entry-right">
+          <div class="lg-stamp income">GAINED</div>
+          <div class="lg-entry-amt mono">+${fmt(i.amount)}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function askConfirm(message, onYes) {
+    let box = document.getElementById('lg-confirm-box');
+    if (box) box.remove();
+    box = document.createElement('div');
+    box.id = 'lg-confirm-box';
+    box.className = 'lg-card';
+    box.style.borderColor = '#ff5f56';
+    box.innerHTML = `
+      <p style="margin:0 0 12px;font-size:14px;">${escapeHtml(message)}</p>
+      <div style="display:flex;gap:10px;">
+        <button class="lg-btn danger" id="lg-confirm-yes">Yes, do it</button>
+        <button class="lg-btn secondary" id="lg-confirm-no">Cancel</button>
+      </div>
+    `;
+    const foot = document.getElementById('foot-area');
+    foot.parentNode.insertBefore(box, foot);
+    document.getElementById('lg-confirm-yes').addEventListener('click', async () => {
+      box.remove();
+      await onYes();
+    });
+    document.getElementById('lg-confirm-no').addEventListener('click', () => box.remove());
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function escapeHtml(s) {
+    const d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+  }
+
+  function logDay(budgetForDay, dayNum) {
+    const dateVal = document.getElementById('log-date').value || todayStr();
+    let total = 0;
+    const amounts = {};
+    CATS.filter(c => c.id !== 'other').forEach(c => {
+      const el = document.querySelector(`[data-cat="${c.id}"]`);
+      const val = parseFloat(el.value) || 0;
+      amounts[c.id] = val;
+      total += val;
+    });
+    const otherAmt = parseFloat(document.getElementById('other-amount').value) || 0;
+    const otherNote = document.getElementById('other-note').value.trim();
+    total += otherAmt;
+
+    // Merge into an existing same-day entry if one already exists for this date.
+    const existingIdx = state.entries.findIndex(e => e.date === dateVal);
+    let merged = false;
+    if (existingIdx !== -1) {
+      const ex = state.entries[existingIdx];
+      CATS.filter(c => c.id !== 'other').forEach(c => { ex[c.id] = (ex[c.id] || 0) + (amounts[c.id] || 0); });
+      ex.other = (ex.other || 0) + otherAmt;
+      if (otherNote) ex.otherNote = (ex.otherNote ? ex.otherNote + '; ' : '') + otherNote;
+      ex.total = (ex.total || 0) + total;
+      ex.loggedAt = new Date().toISOString();
+      merged = true;
+    } else {
+      const entry = { day: dayNum, date: dateVal, budgetForDay, loggedAt: new Date().toISOString() };
+      CATS.filter(c => c.id !== 'other').forEach(c => { entry[c.id] = amounts[c.id]; });
+      entry.other = otherAmt;
+      entry.otherNote = otherNote;
+      entry.total = total;
+      state.entries.push(entry);
+    }
+
+    // Instant refresh — dashboard, chart, and history all recompute right away
+    render();
+
+    // Tell them how today's over/under-spend reshuffled the days ahead
+    const updated = computeTotals();
+    const dayEntry = state.entries.find(e => e.date === dateVal) || { budgetForDay, total: 0 };
+    const diff = (dayEntry.budgetForDay || budgetForDay) - dayEntry.total;
+    let msg;
+    if (updated.remainingDays > 0) {
+      msg = diff >= 0
+        ? `${merged ? 'Added to' : 'Day ' + dayNum + ' logged —'} ${fmt(total)} spent. Tomorrow's budget is now ${fmt(updated.todaysBudget)}.`
+        : `${merged ? 'Added to' : 'Day ' + dayNum + ' logged —'} ${fmt(total)} spent, ${fmt(Math.abs(diff))} over. Tomorrow's budget is now ${fmt(updated.todaysBudget)}.`;
+    } else {
+      msg = diff >= 0 ? `${merged ? 'Added to today' : 'Day ' + dayNum + ' logged —'} you're ${fmt(diff)} under. Ledger complete!` : `${merged ? 'Added to today' : 'Day ' + dayNum + ' logged —'} ${fmt(Math.abs(diff))} over. Ledger complete!`;
+    }
+    toast(msg);
+
+    // Persist in the background so entry never blocks the UI
+    save();
+  }
+
+  function addIncome() {
+    const amount = parseFloat(document.getElementById('income-amount').value);
+    if (!amount || amount <= 0) { toast('Enter how much you received first'); return; }
+    const dateVal = document.getElementById('income-date').value || todayStr();
+    const note = document.getElementById('income-note').value.trim();
+
+    if (!state.income) state.income = [];
+    state.income.push({ amount, date: dateVal, note, loggedAt: new Date().toISOString() });
+
+    render();
+    toast(`${fmt(amount)} added — your budget just went up.`);
+    save();
+  }
+
+  function drawChart(t) {
+    const holder = document.getElementById('chart-holder');
+    if (!holder) return;
+    const entries = state.entries;
+    const w = 680, h = 200, padL = 40, padB = 24, padT = 10, padR = 10;
+    const plotW = w - padL - padR, plotH = h - padT - padB;
+    const maxVal = Math.max(...entries.map(e => Math.max(e.total, e.budgetForDay)), 1) * 1.15;
+    const n = entries.length;
+    const stepX = n > 1 ? plotW / (n - 1) : 0;
+    const barW = Math.min(18, plotW / n * 0.5);
+
+    const xFor = i => padL + (n > 1 ? i * stepX : plotW / 2);
+    const yFor = v => padT + plotH - (v / maxVal) * plotH;
+
+    let bars = '';
+    entries.forEach((e, i) => {
+      const x = xFor(i);
+      const barH = (e.total / maxVal) * plotH;
+      const over = e.total > e.budgetForDay;
+      bars += `<rect x="${x - barW/2}" y="${padT + plotH - barH}" width="${barW}" height="${barH}" fill="${over ? '#ff5f56' : '#33ff66'}" opacity="0.75" rx="1.5"></rect>`;
+    });
+
+    let linePts = entries.map((e, i) => `${xFor(i)},${yFor(e.budgetForDay)}`).join(' ');
+
+    let axisLabels = '';
+    entries.forEach((e, i) => {
+      if (n <= 12 || i % Math.ceil(n / 12) === 0 || i === n - 1) {
+        const label = e.date ? e.date.slice(5).replace('-', '/') : e.day;
+        axisLabels += `<text x="${xFor(i)}" y="${h - 4}" font-size="9" fill="#4f9e63" text-anchor="middle" font-family="IBM Plex Mono, monospace">${label}</text>`;
+      }
+    });
+
+    const svg = `
+      <svg class="lg-chart" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">
+        <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#1c3a22" stroke-width="1"/>
+        <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="#1c3a22" stroke-width="1"/>
+        ${bars}
+        <polyline points="${linePts}" fill="none" stroke="#ffb000" stroke-width="2"/>
+        ${axisLabels}
+      </svg>
+      <div style="display:flex;gap:16px;margin-top:8px;font-size:11.5px;color:var(--ink-soft);">
+        <span><span style="display:inline-block;width:10px;height:10px;background:#33ff66;opacity:0.75;border-radius:2px;margin-right:5px;"></span>Spent (within budget)</span>
+        <span><span style="display:inline-block;width:10px;height:10px;background:#ff5f56;opacity:0.75;border-radius:2px;margin-right:5px;"></span>Spent (over budget)</span>
+        <span><span style="display:inline-block;width:14px;height:2px;background:#ffb000;margin-right:5px;vertical-align:middle;"></span>Day's budget</span>
+      </div>
+    `;
+    holder.innerHTML = svg;
+  }
+
+  load();
+})();
+</script>
+
+</body>
+</html>
